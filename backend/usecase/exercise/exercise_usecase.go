@@ -9,8 +9,8 @@ import (
 type Repository interface {
 	Create(ctx context.Context, e *exercise.Exercise) error
 	Fetch(ctx context.Context, limit int64) ([]exercise.Exercise, error)
-	GetByID(ctx context.Context, id exercise.ExerciseID) (exercise.Exercise, error)
-	Delete(ctx context.Context, id exercise.ExerciseID) error
+	GetByID(ctx context.Context, id exercise.ID) (exercise.Exercise, error)
+	Delete(ctx context.Context, id exercise.ID) error
 }
 
 type UseCase struct {
@@ -37,7 +37,7 @@ func (u *UseCase) Fetch(ctx context.Context, limit int64) ([]exercise.Exercise, 
 }
 
 func (u *UseCase) GetByID(ctx context.Context, id string) (exercise.Exercise, error) {
-	e, err := u.repository.GetByID(ctx, exercise.ExerciseID(id))
+	e, err := u.repository.GetByID(ctx, exercise.ID(id))
 	if err != nil {
 		return exercise.Exercise{}, err
 	}
@@ -59,7 +59,7 @@ func (u *UseCase) CreateExercise(ctx context.Context, name string, bodyPart stri
 }
 
 func (u *UseCase) Delete(ctx context.Context, id string) error {
-	if err := u.repository.Delete(ctx, exercise.ExerciseID(id)); err != nil {
+	if err := u.repository.Delete(ctx, exercise.ID(id)); err != nil {
 		return err
 	}
 	return nil

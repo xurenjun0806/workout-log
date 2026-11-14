@@ -2,6 +2,7 @@ package exercise
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/labstack/echo/v4"
@@ -9,7 +10,7 @@ import (
 	"github.com/xurenjun0806/workout-log/backend/interfaces/rest"
 )
 
-type ExerciseUseCase interface {
+type UseCase interface {
 	Fetch(c context.Context, limit int64) ([]exercise.Exercise, error)
 	GetByID(c context.Context, id string) (exercise.Exercise, error)
 	//Search(ctx context.Context, parm SearchParam)
@@ -17,12 +18,12 @@ type ExerciseUseCase interface {
 	Delete(c context.Context, id string) error
 }
 
-type ExerciseHandler struct {
-	useCase ExerciseUseCase
+type Handler struct {
+	useCase UseCase
 }
 
-func NewExerciseHandler(e *echo.Echo, useCase ExerciseUseCase) {
-	handler := &ExerciseHandler{
+func NewExerciseHandler(e *echo.Echo, useCase UseCase) {
+	handler := &Handler{
 		useCase: useCase,
 	}
 	e.POST("/exercises", handler.Create)
@@ -32,7 +33,7 @@ func NewExerciseHandler(e *echo.Echo, useCase ExerciseUseCase) {
 	e.DELETE("/exercises", handler.Delete)
 }
 
-func (e *ExerciseHandler) Create(c echo.Context) error {
+func (e *Handler) Create(c echo.Context) error {
 	input := new(CreateExerciseRequest)
 	if err := c.Bind(input); err != nil {
 		return err
@@ -42,42 +43,42 @@ func (e *ExerciseHandler) Create(c echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
-	exercise, err := e.useCase.CreateExercise(ctx, input.Name, input.BodyPart, input.Description)
+	createExercise, err := e.useCase.CreateExercise(ctx, input.Name, input.BodyPart, input.Description)
 	if err != nil {
-		return c.JSON(getStatusCode(err), rest.ResponseError{Message: err.Error()})
+		return makeErrorResponse(c, err)
 	}
 
-	return c.JSON(http.StatusCreated, toExerciseResponse(exercise))
+	return c.JSON(http.StatusCreated, toExerciseResponse(createExercise))
 }
 
-func (e *ExerciseHandler) Fetch(c echo.Context) error {
+func (e *Handler) Fetch(c echo.Context) error {
 	ctx := c.Request().Context()
 	// TODO: 具体的なLimitに関する実装は後で
 	exercises, err := e.useCase.Fetch(ctx, 100)
 	if err != nil {
-		return c.JSON(getStatusCode(err), rest.ResponseError{Message: err.Error()})
+		return makeErrorResponse(c, err)
 	}
 
-	response := rest.Map(exercises, func(e exercise.Exercise) ExerciseResponse { return toExerciseResponse(e) })
+	response := rest.Map(exercises, func(e exercise.Exercise) Response { return toExerciseResponse(e) })
 	return c.JSON(http.StatusOK, response)
 }
 
-func (e *ExerciseHandler) GetByID(c echo.Context) error {
+func (e *Handler) GetByID(c echo.Context) error {
 	id := c.Param("id")
 	ctx := c.Request().Context()
-	exercise, err := e.useCase.GetByID(ctx, id)
+	getByID, err := e.useCase.GetByID(ctx, id)
 	if err != nil {
-		return c.JSON(getStatusCode(err), rest.ResponseError{Message: err.Error()})
+		return makeErrorResponse(c, err)
 	}
 
-	return c.JSON(http.StatusOK, toExerciseResponse(exercise))
+	return c.JSON(http.StatusOK, toExerciseResponse(getByID))
 }
 
 type deleteRequest struct {
 	ID string `json:"id" validate:"required"`
 }
 
-func (e *ExerciseHandler) Delete(c echo.Context) error {
+func (e *Handler) Delete(c echo.Context) error {
 	input := new(deleteRequest)
 	if err := c.Bind(input); err != nil {
 		return err
@@ -86,21 +87,19 @@ func (e *ExerciseHandler) Delete(c echo.Context) error {
 	ctx := c.Request().Context()
 	err := e.useCase.Delete(ctx, input.ID)
 	if err != nil {
-		return c.JSON(getStatusCode(err), rest.ResponseError{Message: err.Error()})
+		return makeErrorResponse(c, err)
 	}
 
 	return c.NoContent(http.StatusNoContent)
 }
 
-func getStatusCode(err error) int {
-	if err == nil {
-		return http.StatusOK
-	}
-
-	switch err {
-	case exercise.ErrInvalidExerciseID, exercise.ErrInvalidExerciseName:
-		return http.StatusBadRequest
+func makeErrorResponse(c echo.Context, err error) error {
+	switch {
+	case errors.Is(err, exercise.ErrInvalidExerciseID), errors.Is(err, exercise.ErrInvalidExerciseName):
+		return c.JSON(http.StatusBadRequest, rest.ResponseError{Message: err.Error()})
+	case errors.Is(err, exercise.ErrNotFound):
+		return c.JSON(http.StatusNotFound, rest.ResponseError{Message: err.Error()})
 	default:
-		return http.StatusInternalServerError
+		return c.JSON(http.StatusInternalServerError, rest.ResponseError{Message: "system error."})
 	}
 }

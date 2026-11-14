@@ -4,28 +4,28 @@ import (
 	"time"
 )
 
-type WorkoutSessionID string
+type SessionID string
 
-type WorkoutSession struct {
-	ID        WorkoutSessionID `json:"id"`
-	StartedAt time.Time        `json:"started_at" validate:"required"`
-	EndedAt   *time.Time       `json:"ended_at"`
-	Items     []WorkoutItem    `json:"items"`
-	Tags      []Tag            `json:"tags"`
-	Notes     string           `json:"notes"`
+type Session struct {
+	ID        SessionID  `json:"id"`
+	StartedAt time.Time  `json:"started_at" validate:"required"`
+	EndedAt   *time.Time `json:"ended_at"`
+	Items     []Item     `json:"items"`
+	Tags      []Tag      `json:"tags"`
+	Notes     string     `json:"notes"`
 }
 
-func NewWorkoutSession(startedAt time.Time, notes string, tags []Tag) (*WorkoutSession, error) {
-	var ws = WorkoutSession{
+func NewWorkoutSession(startedAt time.Time, notes string, tags []Tag) (*Session, error) {
+	var ws = Session{
 		StartedAt: startedAt,
-		Items:     []WorkoutItem{},
+		Items:     []Item{},
 		Notes:     notes,
 		Tags:      tags,
 	}
 	return &ws, nil
 }
 
-func (ws *WorkoutSession) AddItem(item WorkoutItem) (*WorkoutSession, error) {
+func (ws *Session) AddItem(item Item) (*Session, error) {
 	if !item.IsValid() {
 		return ws, ErrInvalidWorkoutItem
 	}

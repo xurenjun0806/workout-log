@@ -13,9 +13,9 @@ import (
 	"github.com/joho/godotenv"
 	"github.com/labstack/echo/v4"
 	"github.com/xurenjun0806/workout-log/backend/infrastructure/repositories/db/adapter/mysql"
-	rest_exercise "github.com/xurenjun0806/workout-log/backend/interfaces/rest/exercise"
+	restExercise "github.com/xurenjun0806/workout-log/backend/interfaces/rest/exercise"
 	"github.com/xurenjun0806/workout-log/backend/interfaces/rest/middleware"
-	usecase_exercise "github.com/xurenjun0806/workout-log/backend/usecase/exercise"
+	usecaseExercise "github.com/xurenjun0806/workout-log/backend/usecase/exercise"
 )
 
 const (
@@ -68,7 +68,7 @@ func main() {
 
 	// TODO: useCaseはいったんダミーで
 	exerciseRepo := mysql.NewExerciseRepository(dbConn)
-	rest_exercise.NewExerciseHandler(e, usecase_exercise.NewUseCase(exerciseRepo))
+	restExercise.NewExerciseHandler(e, usecaseExercise.NewUseCase(exerciseRepo))
 
 	// Start Server
 	address := os.Getenv("SERVER_ADDRESS")

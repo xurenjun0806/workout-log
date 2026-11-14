@@ -17,8 +17,8 @@ func NewExerciseRepository(conn *sql.DB) *ExerciseRepository {
 	return &ExerciseRepository{Conn: conn}
 }
 
-func (m *ExerciseRepository) fetch(ctx context.Context, query string, args ...any) ([]exercise.Exercise, error) {
-	rows, err := m.Conn.QueryContext(ctx, query, args...)
+func (repo *ExerciseRepository) fetch(ctx context.Context, query string, args ...any) ([]exercise.Exercise, error) {
+	rows, err := repo.Conn.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +62,7 @@ func (repo *ExerciseRepository) Create(ctx context.Context, e *exercise.Exercise
 		return err
 	}
 
-	newId := exercise.ExerciseID(id.NewID())
+	newId := exercise.ID(id.NewID())
 	_, err = stmt.ExecContext(ctx, newId, e.Name, e.BodyPart, e.Description, e.CreatedAt, e.UpdatedAt)
 	if err != nil {
 		return err
@@ -76,20 +76,20 @@ func (repo *ExerciseRepository) Fetch(ctx context.Context, limit int64) ([]exerc
 	return make([]exercise.Exercise, 0), nil
 }
 
-func (repo *ExerciseRepository) GetByID(ctx context.Context, id exercise.ExerciseID) (exercise.Exercise, error) {
+func (repo *ExerciseRepository) GetByID(ctx context.Context, id exercise.ID) (exercise.Exercise, error) {
 	query := `SELECT id, name, body_part, description, created_at, updated_at FROM exercise WHERE ID = ?`
 	list, err := repo.fetch(ctx, query, id)
 	if err != nil {
 		return exercise.Exercise{}, err
 	}
 
-	if len(list) > 0 {
-		return list[0], nil
-	} else {
+	if len(list) == 0 {
 		return exercise.Exercise{}, exercise.ErrNotFound
 	}
+
+	return list[0], nil
 }
 
-func (repo *ExerciseRepository) Delete(ctx context.Context, id exercise.ExerciseID) error {
+func (repo *ExerciseRepository) Delete(ctx context.Context, id exercise.ID) error {
 	return nil
 }
