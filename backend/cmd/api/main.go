@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
-	"strconv"
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
@@ -16,11 +15,6 @@ import (
 	restExercise "github.com/xurenjun0806/workout-log/backend/interfaces/rest/exercise"
 	"github.com/xurenjun0806/workout-log/backend/interfaces/rest/middleware"
 	usecaseExercise "github.com/xurenjun0806/workout-log/backend/usecase/exercise"
-)
-
-const (
-	defaultTimeout = 30
-	defaultAddress = ":9090"
 )
 
 func main() {
@@ -37,12 +31,12 @@ func run(logger *slog.Logger) error {
 		logger.Warn("Error loading .env file", slog.Any("err", err))
 	}
 
-	dbHost := os.Getenv("DATABASE_HOST")
-	dbPort := os.Getenv("DATABASE_PORT")
-	dbUser := os.Getenv("DATABASE_USER")
-	dbPass := os.Getenv("DATABASE_PASS")
-	dbName := os.Getenv("DATABASE_NAME")
-	connection := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s", dbUser, dbPass, dbHost, dbPort, dbName)
+	env, err := loadEnvConfig()
+	if err != nil {
+		return fmt.Errorf("failed to load config: %w", err)
+	}
+
+	connection := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s", env.dbUser, env.dbPass, env.dbHost, env.dbPort, env.dbName)
 	val := url.Values{}
 	val.Add("parseTime", "1")
 	dsn := fmt.Sprintf("%s?%s", connection, val.Encode())
@@ -64,23 +58,12 @@ func run(logger *slog.Logger) error {
 	}
 
 	e := echo.New()
-	timeoutStr := os.Getenv("CONTEXT_TIMEOUT")
-	timeout, err := strconv.Atoi(timeoutStr)
-	if err != nil {
-		logger.Info("failed to parse timeout, using default timeout")
-		timeout = defaultTimeout
-	}
-	timeoutContext := time.Duration(timeout) * time.Second
+	timeoutContext := time.Duration(env.contextTimeout) * time.Second
 	e.Use(middleware.SetRequestContextWithTimeout(timeoutContext))
 
 	exerciseRepo := mysql.NewExerciseRepository(logger.With("component", "exercise_repository"), dbConn)
 	restExercise.NewExerciseHandler(e, logger.With("component", "exercise_handler"), usecaseExercise.NewUseCase(exerciseRepo))
 
 	// Start Server
-	address := os.Getenv("SERVER_ADDRESS")
-	if address == "" {
-		address = defaultAddress
-	}
-
-	return e.Start(address)
+	return e.Start(env.serverAddress)
 }
