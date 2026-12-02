@@ -48,6 +48,10 @@ func (repo *ExerciseRepository) fetch(ctx context.Context, query string, args ..
 		result = append(result, t)
 	}
 
+	if rowsErr := rows.Err(); rowsErr != nil {
+		return nil, rowsErr
+	}
+
 	return result, nil
 }
 
@@ -73,7 +77,13 @@ func (repo *ExerciseRepository) Create(ctx context.Context, e *exercise.Exercise
 }
 
 func (repo *ExerciseRepository) Fetch(ctx context.Context, limit int64) ([]exercise.Exercise, error) {
-	return make([]exercise.Exercise, 0), nil
+	query := `SELECT id, name, body_part, description, created_at, updated_at FROM exercise ORDER BY created_at DESC LIMIT ?`
+	list, err := repo.fetch(ctx, query, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	return list, nil
 }
 
 func (repo *ExerciseRepository) GetByID(ctx context.Context, id exercise.ID) (exercise.Exercise, error) {

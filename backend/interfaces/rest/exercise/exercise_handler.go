@@ -11,7 +11,7 @@ import (
 )
 
 type UseCase interface {
-	Fetch(c context.Context, limit int64) ([]exercise.Exercise, error)
+	Fetch(c context.Context, limit *int64) ([]exercise.Exercise, error)
 	GetByID(c context.Context, id string) (exercise.Exercise, error)
 	//Search(ctx context.Context, parm SearchParam)
 	CreateExercise(c context.Context, name string, bodyPart string, description string) (exercise.Exercise, error)
@@ -52,9 +52,16 @@ func (e *Handler) Create(c echo.Context) error {
 }
 
 func (e *Handler) Fetch(c echo.Context) error {
+	input := new(FetchExercisesRequest)
+	if err := c.Bind(input); err != nil {
+		return c.JSON(http.StatusBadRequest, rest.ResponseError{Message: exercise.ErrLimit.Error()})
+	}
+	if ok, _ := rest.IsRequestValid(input); !ok {
+		return c.JSON(http.StatusBadRequest, rest.ResponseError{Message: exercise.ErrLimit.Error()})
+	}
+
 	ctx := c.Request().Context()
-	// TODO: 具体的なLimitに関する実装は後で
-	exercises, err := e.useCase.Fetch(ctx, 100)
+	exercises, err := e.useCase.Fetch(ctx, input.Limit)
 	if err != nil {
 		return makeErrorResponse(c, err)
 	}

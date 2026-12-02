@@ -6,6 +6,10 @@ import (
 	"github.com/xurenjun0806/workout-log/backend/domain/aggregates/exercise"
 )
 
+const (
+	defaultFetchLimit = 50
+)
+
 type Repository interface {
 	Create(ctx context.Context, e *exercise.Exercise) error
 	Fetch(ctx context.Context, limit int64) ([]exercise.Exercise, error)
@@ -23,9 +27,12 @@ func NewUseCase(repository Repository) *UseCase {
 	}
 }
 
-func (u *UseCase) Fetch(ctx context.Context, limit int64) ([]exercise.Exercise, error) {
-	if limit == 0 {
-		return make([]exercise.Exercise, 0), nil
+func (u *UseCase) Fetch(ctx context.Context, inputLimit *int64) ([]exercise.Exercise, error) {
+	var limit int64
+	if inputLimit == nil {
+		limit = defaultFetchLimit
+	} else {
+		limit = *inputLimit
 	}
 
 	exercises, err := u.repository.Fetch(ctx, limit)
