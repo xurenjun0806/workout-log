@@ -3,6 +3,7 @@ package exercise
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/labstack/echo/v4"
@@ -19,11 +20,13 @@ type UseCase interface {
 }
 
 type Handler struct {
+	logger  *slog.Logger
 	useCase UseCase
 }
 
-func NewExerciseHandler(e *echo.Echo, useCase UseCase) {
+func NewExerciseHandler(e *echo.Echo, logger *slog.Logger, useCase UseCase) {
 	handler := &Handler{
+		logger:  logger,
 		useCase: useCase,
 	}
 	e.POST("/exercises", handler.Create)
@@ -45,7 +48,7 @@ func (e *Handler) Create(c echo.Context) error {
 	ctx := c.Request().Context()
 	createExercise, err := e.useCase.CreateExercise(ctx, input.Name, input.BodyPart, input.Description)
 	if err != nil {
-		return makeErrorResponse(c, err)
+		return e.makeErrorResponse(c, err)
 	}
 
 	return c.JSON(http.StatusCreated, toExerciseResponse(createExercise))
@@ -63,7 +66,7 @@ func (e *Handler) Fetch(c echo.Context) error {
 	ctx := c.Request().Context()
 	exercises, err := e.useCase.Fetch(ctx, input.Limit)
 	if err != nil {
-		return makeErrorResponse(c, err)
+		return e.makeErrorResponse(c, err)
 	}
 
 	response := rest.Map(exercises, func(e exercise.Exercise) Response { return toExerciseResponse(e) })
@@ -75,7 +78,7 @@ func (e *Handler) GetByID(c echo.Context) error {
 	ctx := c.Request().Context()
 	getByID, err := e.useCase.GetByID(ctx, id)
 	if err != nil {
-		return makeErrorResponse(c, err)
+		return e.makeErrorResponse(c, err)
 	}
 
 	return c.JSON(http.StatusOK, toExerciseResponse(getByID))
@@ -94,19 +97,20 @@ func (e *Handler) Delete(c echo.Context) error {
 	ctx := c.Request().Context()
 	err := e.useCase.Delete(ctx, input.ID)
 	if err != nil {
-		return makeErrorResponse(c, err)
+		return e.makeErrorResponse(c, err)
 	}
 
 	return c.NoContent(http.StatusNoContent)
 }
 
-func makeErrorResponse(c echo.Context, err error) error {
+func (e *Handler) makeErrorResponse(c echo.Context, err error) error {
 	switch {
 	case errors.Is(err, exercise.ErrInvalidExerciseID), errors.Is(err, exercise.ErrInvalidExerciseName):
 		return c.JSON(http.StatusBadRequest, rest.ResponseError{Message: err.Error()})
 	case errors.Is(err, exercise.ErrNotFound):
 		return c.JSON(http.StatusNotFound, rest.ResponseError{Message: err.Error()})
 	default:
+		e.logger.Error("system error.", slog.Any("err", err))
 		return c.JSON(http.StatusInternalServerError, rest.ResponseError{Message: "system error."})
 	}
 }

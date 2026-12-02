@@ -3,6 +3,7 @@ package mysql
 import (
 	"context"
 	"database/sql"
+	"log/slog"
 
 	"github.com/xurenjun0806/workout-log/backend/domain/aggregates/exercise"
 	"github.com/xurenjun0806/workout-log/backend/infrastructure/id"
@@ -10,11 +11,12 @@ import (
 )
 
 type ExerciseRepository struct {
-	Conn *sql.DB
+	logger *slog.Logger
+	Conn   *sql.DB
 }
 
-func NewExerciseRepository(conn *sql.DB) *ExerciseRepository {
-	return &ExerciseRepository{Conn: conn}
+func NewExerciseRepository(logger *slog.Logger, conn *sql.DB) *ExerciseRepository {
+	return &ExerciseRepository{logger: logger, Conn: conn}
 }
 
 func (repo *ExerciseRepository) fetch(ctx context.Context, query string, args ...any) ([]exercise.Exercise, error) {
@@ -26,6 +28,7 @@ func (repo *ExerciseRepository) fetch(ctx context.Context, query string, args ..
 	defer func() {
 		errRow := rows.Close()
 		if errRow != nil {
+			repo.logger.Error("got error when closing rows.", slog.Any("err", errRow))
 		}
 	}()
 

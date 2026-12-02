@@ -3,7 +3,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/url"
 	"os"
 	"strconv"
@@ -23,14 +23,20 @@ const (
 	defaultAddress = ":9090"
 )
 
-func init() {
-	err := godotenv.Load()
-	if err != nil {
-		log.Fatal("Error loading .env file")
+func main() {
+	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{AddSource: true}))
+	if err := run(logger); err != nil {
+		logger.Error("application terminated with error", slog.Any("err", err))
+		os.Exit(1)
 	}
 }
 
-func main() {
+func run(logger *slog.Logger) error {
+	err := godotenv.Load()
+	if err != nil {
+		logger.Warn("Error loading .env file", slog.Any("err", err))
+	}
+
 	dbHost := os.Getenv("DATABASE_HOST")
 	dbPort := os.Getenv("DATABASE_PORT")
 	dbUser := os.Getenv("DATABASE_USER")
@@ -42,38 +48,39 @@ func main() {
 	dsn := fmt.Sprintf("%s?%s", connection, val.Encode())
 	dbConn, err := sql.Open(`mysql`, dsn)
 	if err != nil {
-		log.Fatal("failed to open connection to database", err)
-	}
-	err = dbConn.Ping()
-	if err != nil {
-		log.Fatal("failed to ping database ", err)
+		return fmt.Errorf("failed to open connection to database: %w", err)
 	}
 
 	defer func() {
 		err := dbConn.Close()
 		if err != nil {
-			log.Fatal("got error when closing the DB connection", err)
+			logger.Error("got error when closing the DB connection", slog.Any("err", err))
 		}
 	}()
+
+	err = dbConn.Ping()
+	if err != nil {
+		return fmt.Errorf("failed to ping database: %w", err)
+	}
 
 	e := echo.New()
 	timeoutStr := os.Getenv("CONTEXT_TIMEOUT")
 	timeout, err := strconv.Atoi(timeoutStr)
 	if err != nil {
-		log.Println("failed to parse timeout, using default timeout")
+		logger.Info("failed to parse timeout, using default timeout")
 		timeout = defaultTimeout
 	}
 	timeoutContext := time.Duration(timeout) * time.Second
 	e.Use(middleware.SetRequestContextWithTimeout(timeoutContext))
 
-	// TODO: useCaseはいったんダミーで
-	exerciseRepo := mysql.NewExerciseRepository(dbConn)
-	restExercise.NewExerciseHandler(e, usecaseExercise.NewUseCase(exerciseRepo))
+	exerciseRepo := mysql.NewExerciseRepository(logger.With("component", "exercise_repository"), dbConn)
+	restExercise.NewExerciseHandler(e, logger.With("component", "exercise_handler"), usecaseExercise.NewUseCase(exerciseRepo))
 
 	// Start Server
 	address := os.Getenv("SERVER_ADDRESS")
 	if address == "" {
 		address = defaultAddress
 	}
-	log.Fatal(e.Start(address))
+
+	return e.Start(address)
 }
