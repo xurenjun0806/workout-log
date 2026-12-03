@@ -64,13 +64,8 @@ func (repo *ExerciseRepository) Create(ctx context.Context, e *exercise.Exercise
 	}
 
 	query := `INSERT exercise SET id=?, name=? , body_part=? , description=?, created_at=?, updated_at=?`
-	stmt, err := repo.Conn.PrepareContext(ctx, query)
-	if err != nil {
-		return err
-	}
-
 	newId := exercise.ID(id.NewID())
-	_, err = stmt.ExecContext(ctx, newId, e.Name, e.BodyPart, e.Description, e.CreatedAt, e.UpdatedAt)
+	_, err := repo.Conn.ExecContext(ctx, query, newId, e.Name, e.BodyPart, e.Description, e.CreatedAt, e.UpdatedAt)
 	if err != nil {
 		return err
 	}
