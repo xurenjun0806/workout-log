@@ -20,7 +20,7 @@ func TestLoadEnvConfig_Valid(t *testing.T) {
 	assert.Equal(t, "ut_pass", cfg.dbPass)
 	assert.Equal(t, "ut_db", cfg.dbName)
 	assert.Equal(t, 500, cfg.contextTimeout)
-	assert.Equal(t, "9999", cfg.serverAddress)
+	assert.Equal(t, ":9999", cfg.serverAddress)
 }
 
 func TestLoadEnvConfig_DefaultEnv(t *testing.T) {
