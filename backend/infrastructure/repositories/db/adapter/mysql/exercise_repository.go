@@ -3,6 +3,7 @@ package mysql
 import (
 	"context"
 	"database/sql"
+	"log/slog"
 
 	"github.com/xurenjun0806/workout-log/backend/domain/aggregates/exercise"
 	"github.com/xurenjun0806/workout-log/backend/infrastructure/id"
@@ -10,15 +11,16 @@ import (
 )
 
 type ExerciseRepository struct {
-	Conn *sql.DB
+	logger *slog.Logger
+	Conn   *sql.DB
 }
 
-func NewExerciseRepository(conn *sql.DB) *ExerciseRepository {
-	return &ExerciseRepository{Conn: conn}
+func NewExerciseRepository(logger *slog.Logger, conn *sql.DB) *ExerciseRepository {
+	return &ExerciseRepository{logger: logger, Conn: conn}
 }
 
-func (m *ExerciseRepository) fetch(ctx context.Context, query string, args ...any) ([]exercise.Exercise, error) {
-	rows, err := m.Conn.QueryContext(ctx, query, args...)
+func (repo *ExerciseRepository) fetch(ctx context.Context, query string, args ...any) ([]exercise.Exercise, error) {
+	rows, err := repo.Conn.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -26,6 +28,7 @@ func (m *ExerciseRepository) fetch(ctx context.Context, query string, args ...an
 	defer func() {
 		errRow := rows.Close()
 		if errRow != nil {
+			repo.logger.Error("got error when closing rows.", slog.Any("err", errRow))
 		}
 	}()
 
@@ -48,6 +51,10 @@ func (m *ExerciseRepository) fetch(ctx context.Context, query string, args ...an
 		result = append(result, t)
 	}
 
+	if rowsErr := rows.Err(); rowsErr != nil {
+		return nil, rowsErr
+	}
+
 	return result, nil
 }
 
@@ -57,13 +64,8 @@ func (repo *ExerciseRepository) Create(ctx context.Context, e *exercise.Exercise
 	}
 
 	query := `INSERT exercise SET id=?, name=? , body_part=? , description=?, created_at=?, updated_at=?`
-	stmt, err := repo.Conn.PrepareContext(ctx, query)
-	if err != nil {
-		return err
-	}
-
-	newId := exercise.ExerciseID(id.NewID())
-	_, err = stmt.ExecContext(ctx, newId, e.Name, e.BodyPart, e.Description, e.CreatedAt, e.UpdatedAt)
+	newId := exercise.ID(id.NewID())
+	_, err := repo.Conn.ExecContext(ctx, query, newId, e.Name, e.BodyPart, e.Description, e.CreatedAt, e.UpdatedAt)
 	if err != nil {
 		return err
 	}
@@ -73,23 +75,29 @@ func (repo *ExerciseRepository) Create(ctx context.Context, e *exercise.Exercise
 }
 
 func (repo *ExerciseRepository) Fetch(ctx context.Context, limit int64) ([]exercise.Exercise, error) {
-	return make([]exercise.Exercise, 0), nil
+	query := `SELECT id, name, body_part, description, created_at, updated_at FROM exercise ORDER BY created_at DESC LIMIT ?`
+	list, err := repo.fetch(ctx, query, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	return list, nil
 }
 
-func (repo *ExerciseRepository) GetByID(ctx context.Context, id exercise.ExerciseID) (exercise.Exercise, error) {
+func (repo *ExerciseRepository) GetByID(ctx context.Context, id exercise.ID) (exercise.Exercise, error) {
 	query := `SELECT id, name, body_part, description, created_at, updated_at FROM exercise WHERE ID = ?`
 	list, err := repo.fetch(ctx, query, id)
 	if err != nil {
 		return exercise.Exercise{}, err
 	}
 
-	if len(list) > 0 {
-		return list[0], nil
-	} else {
+	if len(list) == 0 {
 		return exercise.Exercise{}, exercise.ErrNotFound
 	}
+
+	return list[0], nil
 }
 
-func (repo *ExerciseRepository) Delete(ctx context.Context, id exercise.ExerciseID) error {
+func (repo *ExerciseRepository) Delete(ctx context.Context, id exercise.ID) error {
 	return nil
 }

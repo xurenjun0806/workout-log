@@ -2,6 +2,7 @@ package workout
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/labstack/echo/v4"
@@ -9,27 +10,27 @@ import (
 	"github.com/xurenjun0806/workout-log/backend/interfaces/rest"
 )
 
-type WorkoutUseCase interface {
-	Fetch(ctx context.Context, limit int64) ([]workout.WorkoutSession, string, error)
-	GetByID(ctx context.Context, id string) (workout.WorkoutSession, error)
-	Save(context.Context, *workout.WorkoutSession) error
+type UseCase interface {
+	Fetch(ctx context.Context, limit int64) ([]workout.Session, string, error)
+	GetByID(ctx context.Context, id string) (workout.Session, error)
+	Save(context.Context, *workout.Session) error
 	Delete(ctx context.Context, id string) error
 }
 
-type WorkoutHandler struct {
-	useCase WorkoutUseCase
+type Handler struct {
+	useCase UseCase
 }
 
-func NewWorkoutHandler(e *echo.Echo, useCase WorkoutUseCase) {
-	handler := &WorkoutHandler{useCase: useCase}
+func NewWorkoutHandler(e *echo.Echo, useCase UseCase) {
+	handler := &Handler{useCase: useCase}
 	e.POST("/workout", handler.Save)
 	//e.GET("/workout", handler.Fetch)
 	e.GET("/workout/:id", handler.GetById)
 	e.DELETE("/workout/:id", handler.Delete)
 }
 
-func (w *WorkoutHandler) Save(c echo.Context) error {
-	ws := new(workout.WorkoutSession)
+func (w *Handler) Save(c echo.Context) error {
+	ws := new(workout.Session)
 	if err := c.Bind(ws); err != nil {
 		return err
 	}
@@ -43,7 +44,7 @@ func (w *WorkoutHandler) Save(c echo.Context) error {
 	return c.JSON(http.StatusCreated, ws)
 }
 
-func (w *WorkoutHandler) GetById(c echo.Context) error {
+func (w *Handler) GetById(c echo.Context) error {
 	id := c.Param("id")
 	ctx := c.Request().Context()
 	ws, err := w.useCase.GetByID(ctx, id)
@@ -54,7 +55,7 @@ func (w *WorkoutHandler) GetById(c echo.Context) error {
 	return c.JSON(http.StatusOK, ws)
 }
 
-func (w *WorkoutHandler) Delete(c echo.Context) error {
+func (w *Handler) Delete(c echo.Context) error {
 	id := c.Param("id")
 	ctx := c.Request().Context()
 	err := w.useCase.Delete(ctx, id)
@@ -70,8 +71,8 @@ func getStatusCode(err error) int {
 		return http.StatusOK
 	}
 
-	switch err {
-	case workout.ErrInvalidWorkoutSession, workout.ErrInvalidWorkoutItem, workout.ErrInvalidSet:
+	switch {
+	case errors.Is(err, workout.ErrInvalidWorkoutSession), errors.Is(err, workout.ErrInvalidWorkoutItem), errors.Is(err, workout.ErrInvalidSet):
 		return http.StatusBadRequest
 	default:
 		return http.StatusInternalServerError

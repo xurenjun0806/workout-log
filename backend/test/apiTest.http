@@ -1,0 +1,18 @@
+GET http://localhost:9090/exercises
+
+###
+
+GET http://localhost:9090/exercises/01M7CYRKFHBDKYQ9TEFJCJ4WAP
+
+###
+
+POST http://localhost:9090/exercises
+Content-Type: application/json
+
+{
+  "name": "test2",
+  "body_part": "胸",
+  "description": ""
+}
+
+###

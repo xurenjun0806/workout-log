@@ -4,15 +4,15 @@ import (
 	"time"
 )
 
-type ExerciseID string
+type ID string
 
-func (wi ExerciseID) HasId() bool {
+func (wi ID) HasId() bool {
 	return wi != ""
 }
 
-// Root
+// Exercise Root
 type Exercise struct {
-	ID          ExerciseID
+	ID          ID
 	Name        string
 	BodyPart    string
 	Description string

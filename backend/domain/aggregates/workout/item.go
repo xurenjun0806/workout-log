@@ -4,21 +4,21 @@ import (
 	"github.com/xurenjun0806/workout-log/backend/domain/aggregates/exercise"
 )
 
-type WorkoutItemID string
+type ItemID string
 
-func (wi WorkoutItemID) HasId() bool {
+func (wi ItemID) HasId() bool {
 	return wi != ""
 }
 
-type WorkoutItem struct {
-	ID         WorkoutItemID       `json:"id"`
-	ExerciseID exercise.ExerciseID `json:"exercise_id" validate:"required"`
-	Position   int                 `json:"position" validate:"required"`
-	Sets       []Set               `json:"sets"`
+type Item struct {
+	ID         ItemID      `json:"id"`
+	ExerciseID exercise.ID `json:"exercise_id" validate:"required"`
+	Position   int         `json:"position" validate:"required"`
+	Sets       []Set       `json:"sets"`
 }
 
-func NewWorkoutItem(exerciseID exercise.ExerciseID, position int) (*WorkoutItem, error) {
-	var wi WorkoutItem = WorkoutItem{
+func NewWorkoutItem(exerciseID exercise.ID, position int) (*Item, error) {
+	var wi Item = Item{
 		ExerciseID: exerciseID,
 		Position:   position,
 		Sets:       []Set{},
@@ -29,11 +29,11 @@ func NewWorkoutItem(exerciseID exercise.ExerciseID, position int) (*WorkoutItem,
 	return &wi, nil
 }
 
-func (wi *WorkoutItem) IsNew() bool {
+func (wi *Item) IsNew() bool {
 	return !wi.ID.HasId()
 }
 
-func (wi *WorkoutItem) IsValid() bool {
+func (wi *Item) IsValid() bool {
 	if wi == nil {
 		return false
 	}
@@ -43,7 +43,7 @@ func (wi *WorkoutItem) IsValid() bool {
 	return true
 }
 
-func (wi *WorkoutItem) AddSet(set Set) (*WorkoutItem, error) {
+func (wi *Item) AddSet(set Set) (*Item, error) {
 	if !wi.IsValid() {
 		return wi, ErrInvalidWorkoutItem
 	}

@@ -3,77 +3,67 @@ package main
 import (
 	"database/sql"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/url"
 	"os"
-	"strconv"
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/joho/godotenv"
 	"github.com/labstack/echo/v4"
 	"github.com/xurenjun0806/workout-log/backend/infrastructure/repositories/db/adapter/mysql"
-	rest_exercise "github.com/xurenjun0806/workout-log/backend/interfaces/rest/exercise"
+	restExercise "github.com/xurenjun0806/workout-log/backend/interfaces/rest/exercise"
 	"github.com/xurenjun0806/workout-log/backend/interfaces/rest/middleware"
-	usecase_exercise "github.com/xurenjun0806/workout-log/backend/usecase/exercise"
+	usecaseExercise "github.com/xurenjun0806/workout-log/backend/usecase/exercise"
 )
 
-const (
-	defaultTimeout = 30
-	defaultAddress = ":9090"
-)
-
-func init() {
-	err := godotenv.Load()
-	if err != nil {
-		log.Fatal("Error loading .env file")
+func main() {
+	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{AddSource: true}))
+	if err := run(logger); err != nil {
+		logger.Error("application terminated with error", slog.Any("err", err))
+		os.Exit(1)
 	}
 }
 
-func main() {
-	dbHost := os.Getenv("DATABASE_HOST")
-	dbPort := os.Getenv("DATABASE_PORT")
-	dbUser := os.Getenv("DATABASE_USER")
-	dbPass := os.Getenv("DATABASE_PASS")
-	dbName := os.Getenv("DATABASE_NAME")
-	connection := fmt.Sprintf("%s:%s@tcp(%s:%s)/%s", dbUser, dbPass, dbHost, dbPort, dbName)
+func run(logger *slog.Logger) error {
+	err := godotenv.Load()
+	if err != nil {
+		logger.Warn("Error loading .env file", slog.Any("err", err))
+	}
+
+	env, err := loadEnvConfig()
+	if err != nil {
+		return fmt.Errorf("failed to load config: %w", err)
+	}
+
+	connection := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s", env.dbUser, env.dbPass, env.dbHost, env.dbPort, env.dbName)
 	val := url.Values{}
 	val.Add("parseTime", "1")
 	dsn := fmt.Sprintf("%s?%s", connection, val.Encode())
 	dbConn, err := sql.Open(`mysql`, dsn)
 	if err != nil {
-		log.Fatal("failed to open connection to database", err)
-	}
-	err = dbConn.Ping()
-	if err != nil {
-		log.Fatal("failed to ping database ", err)
+		return fmt.Errorf("failed to open connection to database: %w", err)
 	}
 
 	defer func() {
 		err := dbConn.Close()
 		if err != nil {
-			log.Fatal("got error when closing the DB connection", err)
+			logger.Error("got error when closing the DB connection", slog.Any("err", err))
 		}
 	}()
 
-	e := echo.New()
-	timeoutStr := os.Getenv("CONTEXT_TIMEOUT")
-	timeout, err := strconv.Atoi(timeoutStr)
+	err = dbConn.Ping()
 	if err != nil {
-		log.Println("failed to parse timeout, using default timeout")
-		timeout = defaultTimeout
+		return fmt.Errorf("failed to ping database: %w", err)
 	}
-	timeoutContext := time.Duration(timeout) * time.Second
+
+	e := echo.New()
+	timeoutContext := time.Duration(env.contextTimeout) * time.Second
 	e.Use(middleware.SetRequestContextWithTimeout(timeoutContext))
 
-	// TODO: useCaseはいったんダミーで
-	exerciseRepo := mysql.NewExerciseRepository(dbConn)
-	rest_exercise.NewExerciseHandler(e, usecase_exercise.NewUseCase(exerciseRepo))
+	exerciseRepo := mysql.NewExerciseRepository(logger.With("component", "exercise_repository"), dbConn)
+	restExercise.NewExerciseHandler(e, logger.With("component", "exercise_handler"), usecaseExercise.NewUseCase(exerciseRepo))
 
 	// Start Server
-	address := os.Getenv("SERVER_ADDRESS")
-	if address == "" {
-		address = defaultAddress
-	}
-	log.Fatal(e.Start(address))
+	return e.Start(env.serverAddress)
 }

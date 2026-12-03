@@ -6,11 +6,15 @@ import (
 	"github.com/xurenjun0806/workout-log/backend/domain/aggregates/exercise"
 )
 
+const (
+	defaultFetchLimit = 50
+)
+
 type Repository interface {
 	Create(ctx context.Context, e *exercise.Exercise) error
 	Fetch(ctx context.Context, limit int64) ([]exercise.Exercise, error)
-	GetByID(ctx context.Context, id exercise.ExerciseID) (exercise.Exercise, error)
-	Delete(ctx context.Context, id exercise.ExerciseID) error
+	GetByID(ctx context.Context, id exercise.ID) (exercise.Exercise, error)
+	Delete(ctx context.Context, id exercise.ID) error
 }
 
 type UseCase struct {
@@ -23,9 +27,12 @@ func NewUseCase(repository Repository) *UseCase {
 	}
 }
 
-func (u *UseCase) Fetch(ctx context.Context, limit int64) ([]exercise.Exercise, error) {
-	if limit == 0 {
-		return make([]exercise.Exercise, 0), nil
+func (u *UseCase) Fetch(ctx context.Context, inputLimit *int64) ([]exercise.Exercise, error) {
+	var limit int64
+	if inputLimit == nil {
+		limit = defaultFetchLimit
+	} else {
+		limit = *inputLimit
 	}
 
 	exercises, err := u.repository.Fetch(ctx, limit)
@@ -37,7 +44,7 @@ func (u *UseCase) Fetch(ctx context.Context, limit int64) ([]exercise.Exercise, 
 }
 
 func (u *UseCase) GetByID(ctx context.Context, id string) (exercise.Exercise, error) {
-	e, err := u.repository.GetByID(ctx, exercise.ExerciseID(id))
+	e, err := u.repository.GetByID(ctx, exercise.ID(id))
 	if err != nil {
 		return exercise.Exercise{}, err
 	}
@@ -59,7 +66,7 @@ func (u *UseCase) CreateExercise(ctx context.Context, name string, bodyPart stri
 }
 
 func (u *UseCase) Delete(ctx context.Context, id string) error {
-	if err := u.repository.Delete(ctx, exercise.ExerciseID(id)); err != nil {
+	if err := u.repository.Delete(ctx, exercise.ID(id)); err != nil {
 		return err
 	}
 	return nil
