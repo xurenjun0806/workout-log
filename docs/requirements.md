@@ -10,6 +10,7 @@
 > - ❓ 推測・要確認
 
 調査時点: 2026-11-12 / 最終コミット `dbd9b4b`
+**進捗の最終更新: 2026-12-03 / `main` `28667ac`**(PR #2 までを反映。DBを使った実動作は未検証)
 
 ---
 
@@ -71,8 +72,8 @@ Exercise (集約ルート)               WorkoutSession (集約ルート)
 | 機能 | 状態 | 備考 |
 |---|---|---|
 | 種目の登録 | ✅ | `POST /exercises` |
-| 種目の単体取得 | ✅ | `GET /exercises/:id` |
-| 種目の一覧取得 | 🚧 | ルートとusecaseはあるが、リポジトリの `Fetch` が常に空配列を返すスタブ。ハンドラは limit=100 固定 |
+| 種目の単体取得 | ✅ | `GET /exercises/:id`。存在しないIDは404 |
+| 種目の一覧取得 | ✅ | `GET /exercises?limit=`。`created_at` の降順。`limit` は省略時50、1〜500(範囲外・数値以外は400)。ページネーション(カーソル等)は未決定 ❓ |
 | 種目の削除 | 🚧 | リポジトリの `Delete` が何もせず nil を返すスタブ(204が返るが削除されない) |
 | 種目の検索 | ⬜ | `Search` がコメントアウトされている。検索条件は未定義(部位・名前部分一致? ❓) |
 | 種目の更新 | ⬜ | 未着手 ❓ |
@@ -106,9 +107,9 @@ Exercise (集約ルート)               WorkoutSession (集約ルート)
 
 | メソッド | パス | リクエスト | 成功 | 備考 |
 |---|---|---|---|---|
-| POST | `/exercises` | `{"name": string(必須), "body_part": string(必須), "description": string}` | 201 + Exercise | 検証エラー400、それ以外のDBエラーは500 |
-| GET | `/exercises` | なし | 200 + `[]Exercise` | **常に `[]`**(スタブ) |
-| GET | `/exercises/:id` | なし | 200 + Exercise | 存在しない場合 **500**(本来404 → I-03) |
+| POST | `/exercises` | `{"name": string(必須), "body_part": string(必須), "description": string}` | 201 + Exercise | 検証エラー400。**名前の重複は500**(本来409 → I-06)。500のレスポンスは `system error.` 固定 |
+| GET | `/exercises` | クエリ `limit`(任意) | 200 + `[]Exercise` | `created_at` の降順。`limit` は省略時50、1〜500。範囲外・数値以外は400(`invalid limit`) |
+| GET | `/exercises/:id` | なし | 200 + Exercise | 存在しない場合は404 |
 | DELETE | `/exercises` | `{"id": string}` ボディ | 204 | **削除されない**(スタブ)。パス設計も非標準(→ I-02) |
 
 Exercise レスポンス:
@@ -158,18 +159,19 @@ exercise(
 
 ## 7. 設定(環境変数)
 
-`backend/.env` を `godotenv` で読む(**ファイルが無いと起動時に fatal**)。雛形は `backend/.env.example`。
+`backend/.env` があれば `godotenv` で読む(**無くても起動は続ける**。警告ログのみ)。環境変数は起動時に検証し、**不備はまとめてエラーにして終了する**。雛形は `backend/.env.example`。
+実装は `cmd/api/config.go`(キー名・既定値)と `cmd/api/env.go`(読み取りと検証ルール)。必須の文字列は**空文字も未設定扱い**。
 
-| 変数 | 用途 | 既定値 | `.env.example` に記載 |
-|---|---|---|---|
-| `DATABASE_HOST` | DBホスト | なし | ✅ (`localhost`) |
-| `DATABASE_PORT` | DBポート | なし | ✅ |
-| `DATABASE_NAME` | DB名 | なし | ✅ |
-| `DATABASE_USER` | DBユーザー | なし | ✅ |
-| `DATABASE_PASS` | DBパスワード | なし | ✅ |
-| `MYSQL_ROOT_PASSWORD` | MySQLコンテナのroot PW(compose用) | なし | ✅ |
-| `CONTEXT_TIMEOUT` | リクエストタイムアウト(秒) | 30 | ❌ |
-| `SERVER_ADDRESS` | 待受アドレス | `:9090` | ❌ |
+| 変数 | 用途 | 既定値 | 検証 | `.env.example` に記載 |
+|---|---|---|---|---|
+| `DATABASE_HOST` | DBホスト | なし(必須) | 空不可 | ✅ (`localhost`) |
+| `DATABASE_PORT` | DBポート | なし(必須) | 整数、1〜65535 | ✅ |
+| `DATABASE_NAME` | DB名 | なし(必須) | 空不可 | ✅ |
+| `DATABASE_USER` | DBユーザー | なし(必須) | 空不可 | ✅ |
+| `DATABASE_PASS` | DBパスワード | なし(必須) | 空不可 | ✅ |
+| `MYSQL_ROOT_PASSWORD` | MySQLコンテナのroot PW(compose用) | なし | アプリは読まない | ✅ |
+| `CONTEXT_TIMEOUT` | リクエストタイムアウト(秒) | 30 | 整数、1以上(空・数値以外はエラー) | ❌ |
+| `SERVER_ADDRESS` | 待受アドレス | `:9090` | 空不可(**形式は未検証** → I-35。`:9999` の形で指定する) | ❌ |
 
 ## 8. 非機能要件
 
@@ -179,11 +181,11 @@ exercise(
 |---|---|---|
 | 認証・認可 | なし | 要確認(個人利用ならなしでも可。公開するなら必須) |
 | CORS | 未設定 | フロント追加時に必要 |
-| ロギング | 標準 `log` のみ。リクエストログなし | 構造化ログ + リクエストログ |
+| ロギング | `log/slog`(TextHandler、標準出力、`AddSource`)。`main` で1回作り、Repository・Handler に `With("component", …)` で注入。リクエストログは未設定 | リクエストログ、出力先の切り替え(T3.4) |
 | 障害対応 | recover middleware なし | `middleware.Recover()` 追加 |
 | タイムアウト | リクエストごとに context timeout(既定30秒) | 現状維持で可 |
-| テスト | ドメイン2件のみ | usecase/handler/repository(DB結合)テスト |
-| CI | なし | `make verify test` を回すGitHub Actions |
+| テスト | ドメイン(exercise)と `cmd/api`(設定の読み込み・検証)。handler・usecase・リポジトリは0件 | usecase/handler/repository(DB結合)テスト |
+| CI | なし(`main` はルールセットで保護。PR 経由でのみ変更可) | `make verify test` を回すGitHub Actions |
 
 ## 9. オーナーへの確認事項(未決定事項)
 
