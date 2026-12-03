@@ -22,7 +22,7 @@ func (r *envReader) requiredStrEnv(key string) string {
 
 func (r *envReader) requiredIntEnv(key string, rules ...intRule) int {
 	val, ok := os.LookupEnv(key)
-	if !ok {
+	if !ok || val == "" {
 		r.errors = append(r.errors, fmt.Errorf("%s is required", key))
 		return 0
 	}
