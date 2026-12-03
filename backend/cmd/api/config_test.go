@@ -36,17 +36,24 @@ func TestLoadEnvConfig_DefaultEnv(t *testing.T) {
 
 func TestLoadEnvConfig_MissingRequiredEnv(t *testing.T) {
 	tests := []struct {
-		name string
-		key  string
+		name  string
+		key   string
+		empty bool
 	}{
-		{name: "string型の必須Envがない", key: "DATABASE_HOST"},
-		{name: "int型の必須Envがない", key: "DATABASE_PORT"},
+		{name: "string型の必須Envがない", key: "DATABASE_HOST", empty: false},
+		{name: "int型の必須Envがない", key: "DATABASE_PORT", empty: false},
+		{name: "string型の必須Envが空", key: "DATABASE_HOST", empty: true},
+		{name: "int型の必須Envが空", key: "DATABASE_PORT", empty: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			setTestEnv(t)
-			unsetEnv(t, tt.key)
+			if tt.empty {
+				t.Setenv(tt.key, "")
+			} else {
+				unsetEnv(t, tt.key)
+			}
 
 			cfg, err := loadEnvConfig()
 			require.Error(t, err)
