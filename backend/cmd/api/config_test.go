@@ -146,7 +146,7 @@ func setTestEnv(t *testing.T) {
 	t.Setenv("DATABASE_PASS", "ut_pass")
 	t.Setenv("DATABASE_NAME", "ut_db")
 	t.Setenv("CONTEXT_TIMEOUT", "500")
-	t.Setenv("SERVER_ADDRESS", "9999")
+	t.Setenv("SERVER_ADDRESS", ":9999")
 }
 
 func unsetEnv(t *testing.T, key string) {
